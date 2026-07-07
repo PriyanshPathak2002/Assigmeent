@@ -68,8 +68,8 @@ resource "aws_db_instance" "this" {
   backup_window           = "03:00-04:00"
   maintenance_window      = "mon:04:30-mon:05:30"
 
-  deletion_protection = var.deletion_protection
-  skip_final_snapshot  = var.deletion_protection ? false : true
+  deletion_protection       = var.deletion_protection
+  skip_final_snapshot       = var.deletion_protection ? false : true
   final_snapshot_identifier = var.deletion_protection ? "${var.name_prefix}-final-snapshot" : null
 
   tags = var.tags
