@@ -1,0 +1,9 @@
+**/.terraform/
+**/.terraform.lock.hcl
+*.tfstate
+*.tfstate.backup
+tfplan.binary
+plan_output.txt
+backups/*.dump
+!backups/.gitkeep
+.DS_Store

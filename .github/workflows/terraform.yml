@@ -1,0 +1,71 @@
+name: Terraform Plan
+
+on:
+  pull_request:
+    paths:
+      - "infra/**"
+      - ".github/workflows/terraform.yml"
+
+jobs:
+  plan:
+    name: fmt / validate / plan
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        env: [dev, prod]
+    defaults:
+      run:
+        working-directory: infra/envs/${{ matrix.env }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.7.5"
+
+      - name: Terraform fmt check
+        run: terraform fmt -check -recursive
+        working-directory: infra
+
+      - name: Terraform init
+        # no real backend creds in CI, so we init without the backend and
+        # just validate/plan against a local state file. Good enough for
+        # a plan-review workflow, not meant to actually apply anything.
+        run: terraform init -backend=false
+
+      - name: Terraform validate
+        run: terraform validate
+
+      - name: Terraform plan
+        id: plan
+        run: |
+          terraform plan -refresh=false -var-file=${{ matrix.env }}.tfvars -no-color -out=tfplan.binary 2>&1 | tee plan_output.txt
+        continue-on-error: true
+
+      - name: Comment plan on PR
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const path = 'infra/envs/${{ matrix.env }}/plan_output.txt';
+            let output = '(no plan output found)';
+            if (fs.existsSync(path)) {
+              output = fs.readFileSync(path, 'utf8');
+            }
+            const maxLen = 60000;
+            const body = `#### Terraform Plan - \`${{ matrix.env }}\`\n\`\`\`\n${output.slice(0, maxLen)}\n\`\`\``;
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body,
+            });
+
+      - name: Upload plan artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: tfplan-${{ matrix.env }}
+          path: infra/envs/${{ matrix.env }}/tfplan.binary
